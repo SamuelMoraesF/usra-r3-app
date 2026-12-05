@@ -23,6 +23,8 @@ class SessionReportPdf {
               'callsign': entry.callsign,
               'frequency': entry.frequency,
               'frequencyMhz': entry.frequencyMhz,
+              'repeaterCallsign': entry.repeaterCallsign,
+              'repeaterTxMhz': entry.repeaterTxMhz,
               'operatorName': entry.operatorName,
               'via': entry.via,
               'operatorGrid': entry.operatorGrid,

@@ -31,9 +31,16 @@ roteiro de operação nem a autorização para transmitir.
 - exporta e importa CSV e gera relatório PDF da sessão, incluindo mapas quando
   disponíveis.
 
-Os valores operacionais padrão do produto são repetidora PY3SMA em 145,370 MHz
-com deslocamento de -600 kHz e simplex em 146,520 MHz. Eles são defaults do
-software; o NCS deve confirmar a frequência válida antes de cada exercício.
+Em **Configurações → Repetidoras**, consulte as repetidoras do sistema e
+adicione, edite ou remova suas próprias repetidoras. O cadastro é local.
+
+| Indicativo | RX (MHz) | TX (MHz) | Grid |
+| --- | ---: | ---: | --- |
+| PY3SMA | 145,370 | 144,770 | GG30BG78WC |
+| PY3SMU | 439,775 | 434,775 | A confirmar |
+
+Em **Repetidora**, selecione o indicativo e a frequência de RX do canal
+confirmado pelo NCS. O valor padrão em **Simplex** continua em 146,520 MHz.
 
 ## Fluxo recomendado durante uma rede
 

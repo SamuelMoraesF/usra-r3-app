@@ -15,7 +15,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import 'package:drift/drift.dart' show Value;
+
 import 'data/database.dart';
+import 'data/radio_channel.dart';
+import 'widgets/repeater_settings.dart';
 import 'widgets/session_history.dart';
 import 'data/file_download.dart';
 import 'time_display.dart';
@@ -247,6 +251,11 @@ class _UsraR3AppState extends State<UsraR3App> {
     final name = preferences.getString('operator.name') ?? '';
     final grid = preferences.getString('operator.grid') ?? '';
     final savedTheme = preferences.getString('theme');
+    final legacyRepeaterGrid = preferences.getString('map.repeaterGrid');
+    if (legacyRepeaterGrid != null) {
+      await database.migrateRepeaterGrid(legacyRepeaterGrid);
+      await preferences.remove('map.repeaterGrid');
+    }
     if (!mounted) return;
     setState(() {
       profile = OperatorProfile(callsign: callsign, name: name, grid: grid);
@@ -323,7 +332,6 @@ class _UsraR3AppState extends State<UsraR3App> {
           showCompass: mapSettings.showCompass,
           focusNewRecord: mapSettings.focusNewRecord,
           database: database,
-          repeaterGrid: mapSettings.repeaterGrid,
         ),
       ),
     );
@@ -349,7 +357,6 @@ class _UsraR3AppState extends State<UsraR3App> {
           showCompass: result.showCompass,
           focusNewRecord: result.focusNewRecord,
           showCallsigns: mapSettings.showCallsigns,
-          repeaterGrid: result.repeaterGrid,
         ),
       );
       await _toggleKeepScreenOn(result.keepScreenOn);
@@ -636,6 +643,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final callsign = TextEditingController();
   final via = TextEditingController();
   String frequency = _repeaterFrequency;
+  List<Repeater> _repeaters = const [];
+  StreamSubscription<List<Repeater>>? _repeatersSubscription;
+  int? _selectedRepeaterId;
+  int _channelRevision = 0;
+
+  Repeater? get _selectedRepeater =>
+      _repeaters.where((r) => r.id == _selectedRepeaterId).firstOrNull ??
+      _repeaters.firstOrNull;
+
+  double get _selectedFrequencyMhz => frequency == _simplexFrequency
+      ? defaultSimplexMhz
+      : _selectedRepeater?.rxMhz ?? defaultRepeaterRxMhz;
+
+  String? get _selectedRepeaterGrid => frequency == _simplexFrequency
+      ? null
+      : _selectedRepeater == null
+      ? widget.mapSettings.repeaterGrid
+      : _selectedRepeater!.grid;
+
+  String? get _selectedRepeaterCallsign => frequency == _simplexFrequency
+      ? null
+      : _selectedRepeater?.callsign ?? defaultRepeaterCallsign;
+
+  double? get _selectedRepeaterTxMhz => frequency == _simplexFrequency
+      ? null
+      : _selectedRepeater?.txMhz ?? defaultRepeaterTxMhz;
+
+  bool _onSelectedFrequency(LogEntry entry) =>
+      entry.frequency == frequency &&
+      (contactFrequencyMhz(entry) - _selectedFrequencyMhz).abs() < 0.000001;
   final operator = TextEditingController();
   final location = TextEditingController();
   final power = TextEditingController();
@@ -690,6 +727,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     FocusManager.instance.addListener(_scrollToFocusedField);
     WidgetsBinding.instance.addObserver(this);
+    _watchRepeaters();
     _loadFrequency();
     _loadNetworkState();
     _browserNewContactShortcut = installBrowserNewContactShortcut(_newContact);
@@ -848,21 +886,86 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  void _watchRepeaters() {
+    _repeatersSubscription = widget.database.watchRepeaters().listen(
+      (repeaters) {
+        if (!mounted) return;
+        setState(() {
+          final previousMhz = _selectedFrequencyMhz;
+          _repeaters = repeaters;
+          if (previousMhz != _selectedFrequencyMhz) _channelRevision++;
+        });
+      },
+      onError: (Object error, StackTrace stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(exception: error, stack: stack),
+        );
+      },
+    );
+  }
+
   Future<void> _loadFrequency() async {
     final preferences = await SharedPreferences.getInstance();
-    if (mounted) {
-      setState(
-        () => frequency =
-            preferences.getString('contact.frequency') ?? _repeaterFrequency,
-      );
+    if (mounted && _channelRevision == 0) {
+      setState(() {
+        final previousMhz = _selectedFrequencyMhz;
+        frequency =
+            preferences.getString('contact.frequency') == _simplexFrequency
+            ? _simplexFrequency
+            : _repeaterFrequency;
+        _selectedRepeaterId = preferences.getInt('contact.repeaterId');
+        if (previousMhz != _selectedFrequencyMhz) _channelChanged();
+      });
     }
   }
 
   Future<void> _setFrequency(String value) async {
-    setState(() => frequency = value);
+    if (frequency == value) return;
+    setState(() {
+      frequency = value;
+      _channelChanged();
+    });
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString('contact.frequency', value);
   }
+
+  Future<void> _selectRepeater(int id) async {
+    setState(() {
+      _selectedRepeaterId = id;
+      _channelChanged();
+    });
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setInt('contact.repeaterId', id);
+  }
+
+  void _channelChanged() {
+    _channelRevision++;
+    if (widget.quickInsertMode) {
+      _onQuickContactChanged(quickContact.text);
+    } else if (_autofilledValues != null &&
+        power.text == _autofilledValues![3]) {
+      power.clear();
+    }
+  }
+
+  Widget _repeaterPicker(
+    int id,
+    List<DropdownMenuItem<int>> items,
+    ValueChanged<int?> onChanged,
+  ) => DropdownButton<int>(
+    isExpanded: true,
+    value: id,
+    items: items,
+    onChanged: onChanged,
+  );
+
+  DropdownMenuItem<int> _repeaterItem(Repeater repeater) => DropdownMenuItem(
+    value: repeater.id,
+    child: Text(
+      '${repeater.callsign} · RX ${formatMhz(repeater.rxMhz)} MHz',
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
 
   void _newContact() {
     _autofillRevision++;
@@ -888,10 +991,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant HomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.database != widget.database) {
+      _repeatersSubscription?.cancel();
+      _watchRepeaters();
+    }
   }
 
   @override
   void dispose() {
+    _repeatersSubscription?.cancel();
     _callsignFocusNode.removeListener(_onCallsignFocusChanged);
     for (final controller in _detailControllers) {
       controller.removeListener(_onContactDetailsChanged);
@@ -1021,19 +1129,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ],
               )
             : Text('Novo contato', style: titleStyle);
-        final frequencySwitch = SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(
-              value: _repeaterFrequency,
-              label: _FrequencyLabel('Repetidora', '145.37'),
+        final frequencySwitch = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: _repeaterFrequency,
+                  label: _FrequencyLabel('Repetidora', null),
+                ),
+                ButtonSegment(
+                  value: _simplexFrequency,
+                  label: _FrequencyLabel('Simplex', '146.520'),
+                ),
+              ],
+              selected: {frequency},
+              onSelectionChanged: (value) => _setFrequency(value.first),
             ),
-            ButtonSegment(
-              value: _simplexFrequency,
-              label: _FrequencyLabel('Simplex', '146.52'),
-            ),
+            if (frequency == _repeaterFrequency)
+              if (_selectedRepeater case final repeater?)
+                _repeaterPicker(
+                  repeater.id,
+                  _repeaters.map(_repeaterItem).toList(),
+                  (value) {
+                    if (value != null) _selectRepeater(value);
+                  },
+                ),
           ],
-          selected: {frequency},
-          onSelectionChanged: (value) => _setFrequency(value.first),
         );
         final formChildren = <Widget>[
           contactTitle,
@@ -1084,9 +1206,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 },
               );
             }
-            final entries = allEntries
-                .where((entry) => entry.frequency == frequency)
-                .toList();
+            final entries = allEntries.where((entry) {
+              if (_onSelectedFrequency(entry)) return true;
+              // Keep contacts on retired channels accessible until the session closes.
+              return frequency == _repeaterFrequency &&
+                  entry.frequency == _repeaterFrequency &&
+                  _repeaters.isNotEmpty &&
+                  !_repeaters.any((r) => r.rxMhz == contactFrequencyMhz(entry));
+            }).toList();
             final openNetworkIsEmpty =
                 _networkStartedAt != null &&
                 !entries.any(
@@ -1584,9 +1711,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       disconnections: _disconnections,
       showAll: widget.mapSettings.showAll,
       operatorGrid: widget.profile.grid,
-      repeaterGrid: widget.mapSettings.repeaterGrid,
+      repeaterGrid: _selectedRepeaterGrid ?? '',
       selectedMode: frequency,
-      selectedFrequencyMhz: frequency == _simplexFrequency ? 146.52 : 145.37,
+      selectedFrequencyMhz: _selectedFrequencyMhz,
       sessionStartedAt: sessionStartedAt,
       showLines: widget.mapSettings.showLines,
       mergePrecision: widget.mergePrecision,
@@ -1756,16 +1883,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     int revision,
   ) async {
     final selectedFrequency = frequency;
+    final channelRevision = _channelRevision;
     final latest = await widget.database.latestLogForCallsign(draft.callsign);
     final latestOnFrequency = await widget.database.latestLogForCallsign(
       draft.callsign,
       frequency: selectedFrequency,
+      frequencyMhz: _selectedFrequencyMhz,
     );
     if (!mounted ||
         revision != _quickAutofillRevision ||
         quickContact.text != value ||
         quickContact.selection.baseOffset != value.length ||
-        frequency != selectedFrequency) {
+        _channelRevision != channelRevision) {
       return;
     }
     final completion = QuickContactCompletion.from(
@@ -2082,42 +2211,53 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         : _logsStream;
     return StreamBuilder<List<LogEntry>>(
       stream: stream,
-      builder: (context, snapshot) => Padding(
-        padding: const EdgeInsets.all(12),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: OfflineContactsMap(
-            entries: snapshot.data ?? const [],
-            entriesLoaded: snapshot.hasData,
-            operatorGrid: widget.profile.grid,
-            operatorCallsign: widget.profile.callsign,
-            focusGrid: _lastMapFocusGrid,
-            focusRequest: _mapFocusRequest,
-            hoveredCallsignListenable: _hoveredCallsign,
-            maxAgeHours: widget.mapMaxAgeHours,
-            warningMinutes: widget.mapWarningMinutes,
-            sessionStartedAt: sessionStartedAt,
-            asOf: historical ? _historicalMapEndedAt : null,
-            includeClosedSession: historical,
-            disconnections: _disconnections,
-            onDisconnect: _disconnectStation,
-            mergePrecision: widget.mergePrecision,
-            lastOnly: widget.lastOnly,
-            selectedMode: frequency,
-            selectedFrequencyMhz: frequency == _simplexFrequency
-                ? 146.52
-                : 145.37,
-            settings: widget.mapSettings,
-            onSettingsChanged: widget.onMapSettingsChanged,
-            onBearingChanged: (bearing) => _mapBearing.value = bearing,
-            onElevationRangeChanged: (range) =>
-                _mapElevationRange.value = range,
-            onResetNorthChanged: (reset) => _resetMapNorth = reset,
-            controlsInMap: controlsInMap,
-            onExportPng: _exportMapPng,
+      builder: (context, snapshot) {
+        final entries = snapshot.data ?? const <LogEntry>[];
+        final historicalChannel =
+            historical && !entries.any(_onSelectedFrequency)
+            ? entries
+                      .where((entry) => entry.frequency == frequency)
+                      .firstOrNull ??
+                  entries.firstOrNull
+            : null;
+        return Padding(
+          padding: const EdgeInsets.all(12),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: OfflineContactsMap(
+              entries: entries,
+              entriesLoaded: snapshot.hasData,
+              operatorGrid: widget.profile.grid,
+              operatorCallsign: widget.profile.callsign,
+              focusGrid: _lastMapFocusGrid,
+              focusRequest: _mapFocusRequest,
+              hoveredCallsignListenable: _hoveredCallsign,
+              maxAgeHours: widget.mapMaxAgeHours,
+              warningMinutes: widget.mapWarningMinutes,
+              sessionStartedAt: sessionStartedAt,
+              asOf: historical ? _historicalMapEndedAt : null,
+              includeClosedSession: historical,
+              disconnections: _disconnections,
+              onDisconnect: _disconnectStation,
+              mergePrecision: widget.mergePrecision,
+              lastOnly: widget.lastOnly,
+              selectedMode: historicalChannel?.frequency ?? frequency,
+              selectedFrequencyMhz: historicalChannel == null
+                  ? _selectedFrequencyMhz
+                  : contactFrequencyMhz(historicalChannel),
+              repeaterGrid: historical ? '' : (_selectedRepeaterGrid ?? ''),
+              settings: widget.mapSettings,
+              onSettingsChanged: widget.onMapSettingsChanged,
+              onBearingChanged: (bearing) => _mapBearing.value = bearing,
+              onElevationRangeChanged: (range) =>
+                  _mapElevationRange.value = range,
+              onResetNorthChanged: (reset) => _resetMapNorth = reset,
+              controlsInMap: controlsInMap,
+              onExportPng: _exportMapPng,
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -2170,7 +2310,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     now: DateTime.now().toUtc(),
     sessionStartedAt: _networkStartedAt,
     mode: frequency,
-    frequencyMhz: frequency == _simplexFrequency ? 146.52 : 145.37,
+    frequencyMhz: _selectedFrequencyMhz,
     maxAgeHours: widget.mapMaxAgeHours,
     warningMinutes: widget.mapWarningMinutes,
     disconnections: _disconnections,
@@ -2236,18 +2376,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         throw StateError('A sessão ainda não está encerrada.');
       }
       final mapImages = <String, Uint8List>{};
-      for (final mode in const [_simplexFrequency, _repeaterFrequency]) {
-        final modeEntries = entries
-            .where((entry) => entry.frequency == mode)
-            .toList();
-        if (modeEntries.isEmpty || !mounted) continue;
+      final groups = <String, List<LogEntry>>{};
+      for (final entry in entries) {
+        final key = reportChannelKey(
+          entry.frequency,
+          entry.frequencyMhz,
+          entry.repeaterCallsign,
+          entry.repeaterTxMhz,
+        );
+        groups.putIfAbsent(key, () => []).add(entry);
+      }
+      for (final group in groups.entries) {
+        if (!mounted) return;
         final image = await _captureReportMap(
           startedAt: startedAt,
           endedAt: endedAt,
-          entries: modeEntries,
-          mode: mode,
+          entries: group.value,
         );
-        if (image != null) mapImages[mode] = image;
+        if (image != null) mapImages[group.key] = image;
       }
       final bytes = await SessionReportPdf.build(
         entries: entries,
@@ -2297,7 +2443,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     required DateTime startedAt,
     required DateTime endedAt,
     required List<LogEntry> entries,
-    required String mode,
   }) async {
     return showGeneralDialog<Uint8List>(
       context: context,
@@ -2310,7 +2455,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               entries: entries,
               startedAt: startedAt,
               endedAt: endedAt,
-              mode: mode,
               operatorGrid: widget.profile.grid,
               operatorCallsign: widget.profile.callsign,
               settings: MapSettings(
@@ -2320,7 +2464,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 showPrecision: widget.mapSettings.showPrecision,
                 showElevation: widget.mapSettings.showElevation,
                 showCompass: widget.mapSettings.showCompass,
-                repeaterGrid: widget.mapSettings.repeaterGrid,
               ),
               mergePrecision: widget.mergePrecision,
               lastOnly: widget.lastOnly,
@@ -2338,7 +2481,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _prefillStation(LogEntry entry) {
     if (_networkStartedAt == null ||
         entry.networkStartedAt != _networkStartedAt ||
-        entry.frequency != frequency) {
+        !_onSelectedFrequency(entry)) {
       return;
     }
     setState(() {
@@ -2399,8 +2542,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         callsign: draft.callsign,
         via: draft.via,
         frequency: frequency,
-        frequencyMhz: frequency == _simplexFrequency ? 146.52 : 145.37,
-        repeaterGrid: widget.mapSettings.repeaterGrid,
+        frequencyMhz: _selectedFrequencyMhz,
+        repeaterGrid: _selectedRepeaterGrid,
+        repeaterCallsign: _selectedRepeaterCallsign,
+        repeaterTxMhz: _selectedRepeaterTxMhz,
         energy: draft.energy,
         operatorName: capitalizeWordInitials(draft.name),
         location: draft.grid,
@@ -2432,8 +2577,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       callsign: callsign.text.trim().toUpperCase(),
       via: via.text.trim().toUpperCase(),
       frequency: frequency,
-      frequencyMhz: frequency == _simplexFrequency ? 146.52 : 145.37,
-      repeaterGrid: widget.mapSettings.repeaterGrid,
+      frequencyMhz: _selectedFrequencyMhz,
+      repeaterGrid: _selectedRepeaterGrid,
+      repeaterCallsign: _selectedRepeaterCallsign,
+      repeaterTxMhz: _selectedRepeaterTxMhz,
       energy: _choiceCode(energy.text),
       operatorName: capitalizeWordInitials(operator.text.trim()),
       location: savedLocation,
@@ -2554,22 +2701,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final key = jsonDecode(_prefilledPresenceKey!) as List<dynamic>;
       if (key[0] == _networkStartedAt?.toUtc().toIso8601String() &&
           key[1] == frequency &&
+          key[2] == _selectedFrequencyMhz.toStringAsFixed(6) &&
           key[3] == value) {
         return;
       }
       _prefilledPresenceKey = null;
     }
     final selectedFrequency = frequency;
+    final channelRevision = _channelRevision;
     final revision = _autofillRevision;
     final latest = await widget.database.latestLogForCallsign(value);
     final latestOnFrequency = await widget.database.latestLogForCallsign(
       value,
       frequency: selectedFrequency,
+      frequencyMhz: _selectedFrequencyMhz,
     );
     if (!mounted ||
         revision != _autofillRevision ||
         callsign.text.trim().toUpperCase() != value ||
-        frequency != selectedFrequency ||
+        _channelRevision != channelRevision ||
         latest == null) {
       return;
     }
@@ -2682,13 +2832,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(width: 3),
       Flexible(
         child: Text(
-          entry.frequency == _repeaterFrequency ? 'Repetidora' : 'Simplex',
+          '${_entryChannelName(entry)} · ${formatMhz(contactFrequencyMhz(entry))} MHz',
           overflow: TextOverflow.ellipsis,
         ),
       ),
     ]);
     return Row(mainAxisSize: MainAxisSize.min, children: items);
   }
+
+  String _entryChannelName(LogEntry entry) =>
+      entry.frequency == _simplexFrequency
+      ? 'Simplex'
+      : channelRepeaterCallsign(
+              entry.frequency,
+              entry.frequencyMhz,
+              entry.repeaterCallsign,
+            ) ??
+            'Repetidora';
 
   Future<bool> _confirmDeleteLog(LogEntry entry) async {
     return await showDialog<bool>(
@@ -2741,6 +2901,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final trafficMessage = TextEditingController(text: entry.trafficMessage);
     final key = GlobalKey<FormState>();
     var editFrequency = entry.frequency;
+    final editRepeaters = _repeaters.toList();
+    const originalChannel = -1;
+    var editRepeaterId = entry.frequency == _repeaterFrequency
+        ? originalChannel
+        : (_selectedRepeater?.id ?? originalChannel);
     try {
       await showDialog<void>(
         context: context,
@@ -2757,17 +2922,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       segments: const [
                         ButtonSegment(
                           value: _repeaterFrequency,
-                          label: _FrequencyLabel('Repetidora', '145.37'),
+                          label: _FrequencyLabel('Repetidora', null),
                         ),
                         ButtonSegment(
                           value: _simplexFrequency,
-                          label: _FrequencyLabel('Simplex', '146.52'),
+                          label: _FrequencyLabel('Simplex', '146.520'),
                         ),
                       ],
                       selected: {editFrequency},
                       onSelectionChanged: (value) =>
                           setDialogState(() => editFrequency = value.first),
                     ),
+                    if (editFrequency == _repeaterFrequency)
+                      _repeaterPicker(editRepeaterId, [
+                        if (entry.frequency == _repeaterFrequency ||
+                            editRepeaters.isEmpty)
+                          DropdownMenuItem(
+                            value: originalChannel,
+                            child: Text(
+                              entry.frequency == _repeaterFrequency
+                                  ? '${_entryChannelName(entry)} · RX ${formatMhz(contactFrequencyMhz(entry))} MHz (registro)'
+                                  : '$defaultRepeaterCallsign · RX ${formatMhz(defaultRepeaterRxMhz)} MHz',
+                            ),
+                          ),
+                        ...editRepeaters.map(_repeaterItem),
+                      ], (value) => setDialogState(() => editRepeaterId = value!)),
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -2923,15 +3102,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   )) {
                     return;
                   }
+                  final keepChannel =
+                      editFrequency == entry.frequency &&
+                      (editFrequency == _simplexFrequency ||
+                          editRepeaterId == originalChannel);
+                  final editRepeater = editFrequency == _repeaterFrequency
+                      ? editRepeaters
+                            .where((r) => r.id == editRepeaterId)
+                            .firstOrNull
+                      : null;
                   await widget.database.updateLog(
                     id: entry.id,
                     frequency: editFrequency,
-                    frequencyMhz: editFrequency == _simplexFrequency
-                        ? 146.52
-                        : 145.37,
-                    repeaterGrid: editFrequency == _simplexFrequency
-                        ? ''
-                        : (entry.repeaterGrid ?? ''),
+                    frequencyMhz: keepChannel
+                        ? null
+                        : channelFrequencyMhz(
+                            editFrequency,
+                            editRepeater?.rxMhz,
+                          ),
+                    repeaterGrid: keepChannel
+                        ? null
+                        : (editRepeater?.grid ?? ''),
+                    repeaterCallsign: keepChannel
+                        ? const Value.absent()
+                        : Value(editRepeater?.callsign),
+                    repeaterTxMhz: keepChannel
+                        ? const Value.absent()
+                        : Value(editRepeater?.txMhz),
                     callsign: callsign.text.trim().toUpperCase(),
                     via: via.text.trim().toUpperCase(),
                     operatorName: capitalizeWordInitials(operator.text.trim()),
@@ -2976,7 +3173,6 @@ class _ReportMapCapture extends StatelessWidget {
     required this.entries,
     required this.startedAt,
     required this.endedAt,
-    required this.mode,
     required this.operatorGrid,
     required this.operatorCallsign,
     required this.settings,
@@ -2992,7 +3188,6 @@ class _ReportMapCapture extends StatelessWidget {
   final List<LogEntry> entries;
   final DateTime startedAt;
   final DateTime endedAt;
-  final String mode;
   final String operatorGrid;
   final String operatorCallsign;
   final MapSettings settings;
@@ -3021,8 +3216,9 @@ class _ReportMapCapture extends StatelessWidget {
         asOf: endedAt,
         includeClosedSession: true,
         disconnections: disconnections,
-        selectedMode: mode,
-        selectedFrequencyMhz: mode == 'simplex' ? 146.52 : 145.37,
+        selectedMode: entries.first.frequency,
+        selectedFrequencyMhz: contactFrequencyMhz(entries.first),
+        repeaterGrid: '',
         settings: settings,
         onInitialSnapshot: onCaptured,
         onInitialSnapshotUnavailable: onUnavailable,
@@ -3081,7 +3277,7 @@ class _FrequencyLabel extends StatelessWidget {
   const _FrequencyLabel(this.name, this.frequency);
 
   final String name;
-  final String frequency;
+  final String? frequency;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -3095,16 +3291,18 @@ class _FrequencyLabel extends StatelessWidget {
           softWrap: false,
         ),
       ),
-      const SizedBox(width: 6),
-      Flexible(
-        child: Text(
-          '$frequency MHz',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          softWrap: false,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5),
+      if (frequency != null) ...[
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            '$frequency MHz',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5),
+          ),
         ),
-      ),
+      ],
     ],
   );
 }
@@ -3282,7 +3480,6 @@ class SettingsPage extends StatefulWidget {
     required this.showCompass,
     this.focusNewRecord = false,
     required this.database,
-    this.repeaterGrid = defaultRepeaterGrid,
   });
   final OperatorProfile profile;
   final AppTheme theme;
@@ -3298,14 +3495,12 @@ class SettingsPage extends StatefulWidget {
   final bool showCompass;
   final bool focusNewRecord;
   final UsraDatabase database;
-  final String repeaterGrid;
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
   late final Future<PackageInfo> packageInfo = PackageInfo.fromPlatform();
-  late final repeaterGrid = TextEditingController(text: widget.repeaterGrid);
   late final callsign = TextEditingController(text: widget.profile.callsign);
   late final name = TextEditingController(text: widget.profile.name);
   late final grid = TextEditingController(text: widget.profile.grid);
@@ -3335,7 +3530,6 @@ class _SettingsPageState extends State<SettingsPage> {
     grid.dispose();
     maxAgeHours.dispose();
     warningMinutes.dispose();
-    repeaterGrid.dispose();
     super.dispose();
   }
 
@@ -3485,14 +3679,15 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          'Localização da repetidora',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 12),
-        GridLocatorField(
-          controller: repeaterGrid,
-          labelText: 'Grid da repetidora',
+        ListTile(
+          leading: const Icon(Icons.settings_input_antenna),
+          title: const Text('Repetidoras'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => RepeaterSettings(database: widget.database),
+            ),
+          ),
         ),
         const SizedBox(height: 24),
         Text(
@@ -3755,14 +3950,6 @@ class _SettingsPageState extends State<SettingsPage> {
       ).showSnackBar(SnackBar(content: Text(callsignError)));
       return;
     }
-    if (!GridLocator.inspect(repeaterGrid.text).isValid) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Informe um grid válido para a repetidora.'),
-        ),
-      );
-      return;
-    }
     Navigator.pop(
       context,
       _SettingsResult(
@@ -3784,7 +3971,6 @@ class _SettingsPageState extends State<SettingsPage> {
         homeLayout,
         showCompass,
         focusNewRecord,
-        GridLocator.inspect(repeaterGrid.text).normalized,
         displayTimeZone,
         minutes,
       ),
@@ -3828,7 +4014,6 @@ class _SettingsResult {
     this.homeLayout,
     this.showCompass,
     this.focusNewRecord,
-    this.repeaterGrid,
     this.displayTimeZone,
     this.mapWarningMinutes,
   );
@@ -3843,7 +4028,6 @@ class _SettingsResult {
   final HomeLayout homeLayout;
   final bool showCompass;
   final bool focusNewRecord;
-  final String repeaterGrid;
   final DisplayTimeZone displayTimeZone;
   final int mapWarningMinutes;
 }

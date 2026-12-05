@@ -19,6 +19,8 @@ const csvHeaders = [
   'traffic_message',
   'network_started_at',
   'network_ended_at',
+  'repeater_callsign',
+  'repeater_tx_mhz',
 ];
 
 String logsToCsv(List<LogEntry> entries) {
@@ -41,6 +43,8 @@ String logsToCsv(List<LogEntry> entries) {
       entry.trafficMessage,
       entry.networkStartedAt?.toUtc().toIso8601String() ?? '',
       entry.networkEndedAt?.toUtc().toIso8601String() ?? '',
+      entry.repeaterCallsign ?? '',
+      entry.repeaterTxMhz?.toString() ?? '',
     ]);
   }
   return rows.map((row) => row.map(_escapeCsv).join(',')).join('\r\n');
@@ -53,9 +57,11 @@ List<LogEntriesCompanion> csvToLogCompanions(String source) {
       : rows.first.map(_normalizeHeader).toList();
   final legacy = headers.join(',') == csvHeaders.take(8).join(',');
   final withoutNetwork = headers.join(',') == csvHeaders.take(14).join(',');
+  final withoutSnapshot = headers.join(',') == csvHeaders.take(16).join(',');
   if (rows.isEmpty ||
       (!legacy &&
           !withoutNetwork &&
+          !withoutSnapshot &&
           headers.join(',') != csvHeaders.join(','))) {
     throw const FormatException('Cabeçalho CSV inválido.');
   }
@@ -64,35 +70,25 @@ List<LogEntriesCompanion> csvToLogCompanions(String source) {
     final row = rows[index];
     if (row.length == 1 && row.first.trim().isEmpty) continue;
     final missingNetworkColumns =
-        headers.length == csvHeaders.length && row.length == 14;
+        (withoutSnapshot || headers.length == csvHeaders.length) &&
+        row.length == 14;
     if (row.length != headers.length && !missingNetworkColumns) {
       throw FormatException('Linha ${index + 1} inválida.');
     }
-    final timestamp = row[0].trim();
-    final hasTime = RegExp(r'[Tt ]').hasMatch(timestamp);
-    final hasZone =
-        hasTime &&
-        RegExp(r'(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$').hasMatch(timestamp);
-    // CSV without an offset is UTC, independent of the importing device.
-    final createdAt = DateTime.tryParse(
-      hasZone ? timestamp : '$timestamp${hasTime ? 'Z' : 'T00:00:00Z'}',
-    );
+    final createdAt = _parseUtc(row[0]);
     final power = double.tryParse(row[5].replaceAll(',', '.'));
     final mhz = legacy || row[10].isEmpty ? null : double.tryParse(row[10]);
-    final networkStart =
-        !legacy &&
-            !missingNetworkColumns &&
-            row.length > 14 &&
-            row[14].isNotEmpty
-        ? DateTime.tryParse(row[14])?.toUtc()
-        : null;
-    final networkEnd =
-        !legacy &&
-            !missingNetworkColumns &&
-            row.length > 15 &&
-            row[15].isNotEmpty
-        ? DateTime.tryParse(row[15])?.toUtc()
-        : null;
+    final networkStart = row.length > 14 ? _parseUtc(row[14]) : null;
+    final networkEnd = row.length > 15 ? _parseUtc(row[15]) : null;
+    final repeaterCallsign = row.length > 16
+        ? row[16].trim().toUpperCase()
+        : '';
+    final tx = row.length > 17 ? double.tryParse(row[17]) : null;
+    if (row.length > 17 &&
+        row[17].isNotEmpty &&
+        (tx == null || !tx.isFinite || tx <= 0)) {
+      throw FormatException('Frequência de TX inválida na linha ${index + 1}.');
+    }
     if (!legacy &&
         (!['simplex', 'repeater'].contains(row[9]) ||
             (row[10].isNotEmpty &&
@@ -125,6 +121,12 @@ List<LogEntriesCompanion> csvToLogCompanions(String source) {
         via: legacy ? const Value.absent() : Value(row[8].trim().toUpperCase()),
         frequency: legacy ? const Value.absent() : Value(row[9]),
         frequencyMhz: Value(mhz),
+        repeaterCallsign: Value(
+          !legacy && row[9] == 'repeater' && repeaterCallsign.isNotEmpty
+              ? repeaterCallsign
+              : null,
+        ),
+        repeaterTxMhz: Value(!legacy && row[9] == 'repeater' ? tx : null),
         repeaterGrid: Value(
           legacy || row[11].isEmpty ? null : row[11].trim().toUpperCase(),
         ),
@@ -136,6 +138,18 @@ List<LogEntriesCompanion> csvToLogCompanions(String source) {
     );
   }
   return result;
+}
+
+DateTime? _parseUtc(String value) {
+  final timestamp = value.trim();
+  if (timestamp.isEmpty) return null;
+  final hasTime = RegExp(r'[Tt ]').hasMatch(timestamp);
+  final hasZone =
+      hasTime && RegExp(r'(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$').hasMatch(timestamp);
+  // CSV without an offset is UTC, independent of the importing device.
+  return DateTime.tryParse(
+    hasZone ? timestamp : '$timestamp${hasTime ? 'Z' : 'T00:00:00Z'}',
+  )?.toUtc();
 }
 
 String _escapeCsv(String value) {

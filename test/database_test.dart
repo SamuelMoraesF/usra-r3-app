@@ -29,6 +29,106 @@ void main() {
   );
 
   test(
+    'seeds protected repeaters and preserves a custom snapshot after CRUD',
+    () async {
+      final defaults = await database.watchRepeaters().first;
+      expect(defaults.map((r) => (r.callsign, r.rxMhz, r.txMhz, r.system)), [
+        ('PY3SMA', 145.370, 144.770, true),
+        ('PY3SMU', 439.775, 434.775, true),
+      ]);
+      expect(defaults.first.grid, defaultRepeaterGrid);
+      expect(defaults.last.grid, isNull);
+      await database.migrateRepeaterGrid('gg30aa');
+      expect((await database.watchRepeaters().first).first.grid, 'GG30AA');
+      for (final repeater in defaults) {
+        expect(await database.deleteRepeater(repeater.id), isFalse);
+      }
+      await expectLater(
+        database.saveRepeater(
+          id: defaults.first.id,
+          callsign: 'PY3SMA',
+          rxMhz: 145.370,
+          txMhz: 144.770,
+          grid: 'GG30CH',
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        database.saveRepeater(
+          callsign: 'PY3AA',
+          rxMhz: 145.370,
+          txMhz: 144.770,
+          grid: 'GG30CH',
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        database.saveRepeater(
+          callsign: 'PY3AA',
+          rxMhz: 438.1,
+          txMhz: 433.1,
+          grid: 'Santa Maria',
+        ),
+        throwsArgumentError,
+      );
+      await database.saveRepeater(
+        callsign: ' py3aa ',
+        rxMhz: 438.1,
+        txMhz: 433.1,
+        grid: 'gg30ch',
+      );
+      final custom = (await database.watchRepeaters().first).singleWhere(
+        (r) => !r.system,
+      );
+      expect(custom.callsign, 'PY3AA');
+      expect(custom.grid, 'GG30CH');
+      await save();
+      await database.saveLog(
+        callsign: 'PY3AA',
+        frequencyMhz: custom.rxMhz,
+        repeaterCallsign: custom.callsign,
+        repeaterTxMhz: custom.txMhz,
+        repeaterGrid: custom.grid,
+        operatorName: 'Operador',
+        location: 'GG30CH',
+        operatorGrid: 'GG30DH',
+        powerWatts: 25,
+        stationType: 'P',
+        traffic: 'S',
+      );
+      await database.saveRepeater(
+        id: custom.id,
+        callsign: 'PY3BB',
+        rxMhz: 438.2,
+        txMhz: 433.2,
+        grid: 'GG30DH',
+      );
+      expect((await database.watchRepeaters().first).last.rxMhz, 438.2);
+      expect(await database.deleteRepeater(custom.id), isTrue);
+      expect(await database.watchRepeaters().first, hasLength(2));
+      final saved = await database.latestLogForCallsign(
+        'PY3AA',
+        frequency: 'repeater',
+        frequencyMhz: 438.1,
+      );
+      expect(saved?.powerWatts, 25);
+      expect(
+        (await database.latestLogForCallsign(
+          'PY3AA',
+          frequency: 'repeater',
+          frequencyMhz: 145.370,
+        ))?.powerWatts,
+        5,
+      );
+      final imported = csvToLogCompanions(logsToCsv([saved!])).single;
+      expect(imported.frequencyMhz.value, 438.1);
+      expect(imported.repeaterTxMhz.value, 433.1);
+      expect(imported.repeaterCallsign.value, 'PY3AA');
+      expect(imported.repeaterGrid.value, 'GG30CH');
+    },
+  );
+
+  test(
     'stores MHz and repeater snapshot, simplex has no repeater; editing preserves snapshot',
     () async {
       final id = await save();
@@ -202,6 +302,49 @@ void main() {
       expect(entries.map((e) => e.callsign), ['AA', 'BB']);
       expect(entries.every((e) => e.createdAt.isUtc), isTrue);
       expect(entries.first.createdAt, DateTime.utc(1970, 1, 1, 0, 0, 1));
+    },
+  );
+
+  test(
+    'version 11 migration preserves a repeater contact and seeds the catalog',
+    () async {
+      await database.close();
+      database = UsraDatabase.test(
+        NativeDatabase.memory(
+          setup: (db) {
+            db.execute('''
+            CREATE TABLE log_entries (
+              id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+              created_at_utc INTEGER NOT NULL, callsign TEXT NOT NULL,
+              via TEXT NOT NULL DEFAULT '', frequency TEXT NOT NULL DEFAULT 'repeater',
+              frequency_mhz REAL, repeater_grid TEXT,
+              energy TEXT NOT NULL DEFAULT 'B', operator_name TEXT NOT NULL,
+              location TEXT NOT NULL, operator_grid TEXT NOT NULL,
+              power_watts REAL NOT NULL, station_type TEXT NOT NULL,
+              traffic TEXT NOT NULL, traffic_message TEXT NOT NULL DEFAULT '',
+              network_started_at_utc INTEGER, network_ended_at_utc INTEGER)
+          ''');
+            db.execute('''
+            INSERT INTO log_entries
+              (created_at_utc, callsign, frequency_mhz, repeater_grid,
+               operator_name, location, operator_grid, power_watts, station_type,
+               traffic, network_started_at_utc, network_ended_at_utc)
+            VALUES (2000000, 'PY3AA', 145.37, 'GG30CH', 'Operador', 'GG30DH',
+                    'GG30CH', 5, 'P', 'S', 1000000, 3000000)
+          ''');
+            db.execute('PRAGMA user_version = 11');
+          },
+        ),
+      );
+      final saved = (await database.allLogs()).single;
+      expect(saved.createdAt, DateTime.utc(1970, 1, 1, 0, 0, 2));
+      expect(saved.networkStartedAt, DateTime.utc(1970, 1, 1, 0, 0, 1));
+      expect(saved.networkEndedAt, DateTime.utc(1970, 1, 1, 0, 0, 3));
+      expect(saved.repeaterGrid, 'GG30CH');
+      expect((await database.watchRepeaters().first).map((r) => r.callsign), [
+        'PY3SMA',
+        'PY3SMU',
+      ]);
     },
   );
 

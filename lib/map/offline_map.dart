@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../data/database.dart';
+import '../data/radio_channel.dart';
 import '../time_display.dart';
 import '../grid_locator.dart';
 import 'contact_aggregation.dart';
@@ -45,7 +46,8 @@ class OfflineContactsMap extends StatefulWidget {
     this.onDisconnect,
     this.entriesLoaded = true,
     this.selectedMode = 'repeater',
-    this.selectedFrequencyMhz = 145.37,
+    this.selectedFrequencyMhz = defaultRepeaterRxMhz,
+    this.repeaterGrid,
     this.settings = const MapSettings(),
     this.onSettingsChanged,
     this.onBearingChanged,
@@ -76,6 +78,7 @@ class OfflineContactsMap extends StatefulWidget {
   final bool entriesLoaded;
   final String selectedMode;
   final double selectedFrequencyMhz;
+  final String? repeaterGrid;
   final MapSettings settings;
   final ValueChanged<MapSettings>? onSettingsChanged;
   final ValueChanged<double>? onBearingChanged;
@@ -258,6 +261,7 @@ class _OfflineContactsMapState extends State<OfflineContactsMap>
         oldWidget.selectedMode != widget.selectedMode ||
         oldWidget.selectedFrequencyMhz != widget.selectedFrequencyMhz ||
         oldWidget.settings != widget.settings ||
+        oldWidget.repeaterGrid != widget.repeaterGrid ||
         oldWidget.sessionStartedAt != widget.sessionStartedAt ||
         oldWidget.asOf != widget.asOf ||
         oldWidget.includeClosedSession != widget.includeClosedSession ||
@@ -338,7 +342,7 @@ class _OfflineContactsMapState extends State<OfflineContactsMap>
       disconnections: widget.disconnections,
       showAll: widget.settings.showAll,
       operatorGrid: widget.operatorGrid,
-      repeaterGrid: widget.settings.repeaterGrid,
+      repeaterGrid: widget.repeaterGrid ?? widget.settings.repeaterGrid,
       selectedMode: widget.selectedMode,
       selectedFrequencyMhz: widget.selectedFrequencyMhz,
       showLines: widget.settings.showLines,
@@ -1772,7 +1776,7 @@ class _OfflineContactsMapState extends State<OfflineContactsMap>
                     _detailChip(Icons.grid_3x3, contact.latest.location),
                     _detailChip(
                       Icons.radio,
-                      '${contact.latest.frequency == 'simplex' ? 'Simplex' : 'Repetidora'} · ${contactFrequencyMhz(contact.latest)} MHz',
+                      '${contact.latest.frequency == 'simplex' ? 'Simplex' : (channelRepeaterCallsign(contact.latest.frequency, contact.latest.frequencyMhz, contact.latest.repeaterCallsign) ?? 'Repetidora')} · ${formatMhz(contactFrequencyMhz(contact.latest))} MHz',
                     ),
                     _detailChip(
                       Icons.terrain,

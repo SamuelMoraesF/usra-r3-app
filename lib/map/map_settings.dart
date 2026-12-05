@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-const defaultRepeaterGrid = 'GG30BG78WC';
+import '../data/radio_channel.dart';
+export '../data/radio_channel.dart' show defaultRepeaterGrid;
 
 class MapSettings {
   const MapSettings({

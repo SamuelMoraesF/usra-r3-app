@@ -83,6 +83,24 @@ void main() {
       isTrue,
     );
     expect(find.text('MARIA GG30CH 25W FIXA AC ST'), findsNothing);
+
+    await tester.tap(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PY3SMU · RX 439.775 MHz').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(input, 'PY3AA ');
+    await tester.pumpAndSettle();
+    expect(find.text('MARIA GG30CH 25W FIXA AC ST'), findsNothing);
+    await tester.enterText(input, 'PY3AA MARIA GG30CH 5W FIXA AC ST');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    final saved = (await database.allLogs()).last;
+    expect(saved.frequency, 'repeater');
+    expect(saved.frequencyMhz, 439.775);
+    expect(saved.repeaterCallsign, 'PY3SMU');
+    expect(saved.repeaterTxMhz, 434.775);
+    expect(saved.repeaterGrid, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     debugDefaultTargetPlatformOverride = null;

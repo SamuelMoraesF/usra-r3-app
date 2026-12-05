@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import '../grid_locator.dart';
+import 'radio_channel.dart';
 
 part 'database.g.dart';
 
@@ -15,6 +16,15 @@ class UtcDateTimeConverter extends TypeConverter<DateTime, int> {
   int toSql(DateTime value) => value.toUtc().microsecondsSinceEpoch;
 }
 
+class Repeaters extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get callsign => text()();
+  RealColumn get rxMhz => real().unique()();
+  RealColumn get txMhz => real()();
+  TextColumn get grid => text().nullable()();
+  BoolColumn get system => boolean().withDefault(const Constant(false))();
+}
+
 class LogEntries extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get createdAt =>
@@ -23,6 +33,8 @@ class LogEntries extends Table {
   TextColumn get via => text().withDefault(const Constant(''))();
   TextColumn get frequency => text().withDefault(const Constant('repeater'))();
   RealColumn get frequencyMhz => real().nullable()();
+  TextColumn get repeaterCallsign => text().nullable()();
+  RealColumn get repeaterTxMhz => real().nullable()();
   TextColumn get repeaterGrid => text().nullable()();
   TextColumn get energy => text().withDefault(const Constant('B'))();
   TextColumn get operatorName => text()();
@@ -55,7 +67,7 @@ class LogSessionSummary {
   final int lastId;
 }
 
-@DriftDatabase(tables: [LogEntries])
+@DriftDatabase(tables: [LogEntries, Repeaters])
 class UsraDatabase extends _$UsraDatabase {
   UsraDatabase()
     : super(
@@ -71,11 +83,14 @@ class UsraDatabase extends _$UsraDatabase {
   UsraDatabase.test(super.e);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
+    onCreate: (m) async {
+      await m.createAll();
+      await _seedRepeaters();
+    },
     onUpgrade: (m, from, to) async {
       if (from < 4) {
         // Some early web builds reported schema version 2 before applying
@@ -119,6 +134,7 @@ class UsraDatabase extends _$UsraDatabase {
         await m.alterTable(
           TableMigration(
             logEntries,
+            newColumns: [logEntries.repeaterCallsign, logEntries.repeaterTxMhz],
             columnTransformer: {
               logEntries.createdAt: const CustomExpression<int>(
                 'created_at * 1000000',
@@ -131,8 +147,106 @@ class UsraDatabase extends _$UsraDatabase {
         await m.addColumn(logEntries, logEntries.networkStartedAt);
         await m.addColumn(logEntries, logEntries.networkEndedAt);
       }
+      if (from < 12) {
+        if (from >= 10) {
+          await m.addColumn(logEntries, logEntries.repeaterCallsign);
+          await m.addColumn(logEntries, logEntries.repeaterTxMhz);
+        }
+        await m.createTable(repeaters);
+        await _seedRepeaters();
+      }
     },
   );
+
+  Future<void> _seedRepeaters() => batch((batch) {
+    batch.insertAll(repeaters, [
+      RepeatersCompanion.insert(
+        callsign: defaultRepeaterCallsign,
+        rxMhz: defaultRepeaterRxMhz,
+        txMhz: defaultRepeaterTxMhz,
+        grid: const Value(defaultRepeaterGrid),
+        system: const Value(true),
+      ),
+      RepeatersCompanion.insert(
+        callsign: uhfRepeaterCallsign,
+        rxMhz: uhfRepeaterRxMhz,
+        txMhz: uhfRepeaterTxMhz,
+        system: const Value(true),
+      ),
+    ]);
+  });
+
+  Stream<List<Repeater>> watchRepeaters() =>
+      (select(repeaters)..orderBy([
+            (r) => OrderingTerm.desc(r.system),
+            (r) => OrderingTerm.asc(r.callsign),
+            (r) => OrderingTerm.asc(r.rxMhz),
+          ]))
+          .watch();
+
+  Future<void> migrateRepeaterGrid(String legacyGrid) async {
+    final grid = GridLocator.inspect(legacyGrid);
+    if (!grid.isValid || grid.normalized == defaultRepeaterGrid) return;
+    await (update(repeaters)
+          ..where((r) => r.system & r.rxMhz.equals(defaultRepeaterRxMhz)))
+        .write(RepeatersCompanion(grid: Value(grid.normalized)));
+  }
+
+  Future<void> saveRepeater({
+    int? id,
+    required String callsign,
+    required double rxMhz,
+    required double txMhz,
+    required String grid,
+  }) async {
+    final normalizedCallsign = callsign.trim().toUpperCase();
+    final locator = GridLocator.inspect(grid);
+    if (!RegExp(r'^[A-Z0-9]+(?:/[A-Z0-9]+)*$').hasMatch(normalizedCallsign) ||
+        !RegExp(r'[A-Z]').hasMatch(normalizedCallsign) ||
+        !RegExp(r'[0-9]').hasMatch(normalizedCallsign)) {
+      throw ArgumentError('Informe um indicativo válido.');
+    }
+    for (final mhz in [rxMhz, txMhz]) {
+      if (!mhz.isFinite ||
+          mhz < 0.000001 ||
+          double.parse(mhz.toStringAsFixed(6)) != mhz) {
+        throw ArgumentError(
+          'Informe frequências positivas com até seis casas decimais.',
+        );
+      }
+    }
+    if (!locator.isValid) {
+      throw ArgumentError('Informe um grid Maidenhead válido.');
+    }
+    final values = RepeatersCompanion.insert(
+      callsign: normalizedCallsign,
+      rxMhz: rxMhz,
+      txMhz: txMhz,
+      grid: Value(locator.normalized),
+    );
+    await transaction(() async {
+      final existing = await (select(
+        repeaters,
+      )..where((r) => r.rxMhz.equals(rxMhz))).getSingleOrNull();
+      if (existing != null && existing.id != id) {
+        throw ArgumentError('Já existe uma repetidora nesta frequência de RX.');
+      }
+      if (id == null) {
+        await into(repeaters).insert(values);
+      } else if (await (update(
+            repeaters,
+          )..where((r) => r.id.equals(id) & r.system.not())).write(values) ==
+          0) {
+        throw StateError('A repetidora do sistema não pode ser editada.');
+      }
+    });
+  }
+
+  Future<bool> deleteRepeater(int id) async =>
+      await (delete(
+        repeaters,
+      )..where((r) => r.id.equals(id) & r.system.not())).go() >
+      0;
 
   Future<int> saveLog({
     required String callsign,
@@ -140,6 +254,8 @@ class UsraDatabase extends _$UsraDatabase {
     String frequency = 'repeater',
     double? frequencyMhz,
     String? repeaterGrid,
+    String? repeaterCallsign,
+    double? repeaterTxMhz,
     String energy = 'B',
     required String operatorName,
     required String location,
@@ -162,10 +278,12 @@ class UsraDatabase extends _$UsraDatabase {
         callsign: callsign,
         via: Value(via),
         frequency: Value(frequency),
-        frequencyMhz: Value(
-          frequencyMhz ?? (frequency == 'simplex' ? 146.52 : 145.37),
-        ),
+        frequencyMhz: Value(channelFrequencyMhz(frequency, frequencyMhz)),
         repeaterGrid: Value(frequency == 'repeater' ? repeaterGrid : null),
+        repeaterCallsign: Value(
+          frequency == 'repeater' ? repeaterCallsign : null,
+        ),
+        repeaterTxMhz: Value(frequency == 'repeater' ? repeaterTxMhz : null),
         energy: Value(energy),
         operatorName: operatorName,
         location: location,
@@ -194,6 +312,8 @@ class UsraDatabase extends _$UsraDatabase {
     String? frequency,
     double? frequencyMhz,
     String? repeaterGrid,
+    Value<String?> repeaterCallsign = const Value.absent(),
+    Value<double?> repeaterTxMhz = const Value.absent(),
     String energy = 'B',
     required String operatorName,
     required String location,
@@ -222,6 +342,8 @@ class UsraDatabase extends _$UsraDatabase {
             repeaterGrid: repeaterGrid == null
                 ? const Value.absent()
                 : Value(repeaterGrid.isEmpty ? null : repeaterGrid),
+            repeaterCallsign: repeaterCallsign,
+            repeaterTxMhz: repeaterTxMhz,
             energy: Value(energy),
             operatorName: Value(operatorName),
             location: Value(location),
@@ -323,13 +445,33 @@ class UsraDatabase extends _$UsraDatabase {
             ]))
           .watch();
 
-  Future<LogEntry?> latestLogForCallsign(String value, {String? frequency}) {
+  Future<LogEntry?> latestLogForCallsign(
+    String value, {
+    String? frequency,
+    double? frequencyMhz,
+  }) {
     return (select(logEntries)
           ..where((entry) => entry.callsign.equals(value.trim().toUpperCase()))
           ..where(
             (entry) => frequency == null
                 ? const Constant(true)
                 : entry.frequency.equals(frequency),
+          )
+          ..where(
+            (entry) => frequencyMhz == null
+                ? const Constant(true)
+                : coalesce([
+                    entry.frequencyMhz,
+                    CaseWhenExpression(
+                      cases: [
+                        CaseWhen(
+                          entry.frequency.equals('simplex'),
+                          then: const Constant(defaultSimplexMhz),
+                        ),
+                      ],
+                      orElse: const Constant(defaultRepeaterRxMhz),
+                    ),
+                  ]).equals(frequencyMhz),
           )
           ..orderBy([
             (entry) => OrderingTerm.desc(entry.createdAt),

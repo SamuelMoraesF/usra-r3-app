@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/database.dart';
+import '../data/radio_channel.dart';
 
 const defaultContactMaxAgeHours = 3;
 const defaultContactWarningMinutes = 30;
 
 double contactFrequencyMhz(LogEntry entry) =>
-    entry.frequencyMhz ?? (entry.frequency == 'simplex' ? 146.52 : 145.37);
+    channelFrequencyMhz(entry.frequency, entry.frequencyMhz);
 
 /// Presence is separate from the immutable contact history, and scoped to
 /// the session, mode, frequency and station.

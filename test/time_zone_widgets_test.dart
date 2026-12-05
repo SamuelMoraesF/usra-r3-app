@@ -96,7 +96,6 @@ void main() {
                     profile: const OperatorProfile(callsign: 'PY3AA'),
                     theme: AppTheme.system,
                     displayTimeZone: DisplayTimeZone.utc,
-                    repeaterGrid: 'GG30',
                     mergePrecision: true,
                     lastOnly: false,
                     mapMaxAgeHours: 24,

@@ -4,11 +4,10 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'session_report_request.dart';
+import 'radio_channel.dart';
 
 class SessionReportPdfRenderer {
   static const _pageMargin = 28.0;
-  static const _repeaterCallsign = 'PY3SMA';
-  static const _repeaterName = 'Repetidora USRA';
 
   static Future<Uint8List> build({
     required List<ReportEntry> entries,
@@ -21,8 +20,19 @@ class SessionReportPdfRenderer {
     final document = pw.Document();
     final grouped = <String, List<ReportEntry>>{};
     for (final entry in entries) {
-      grouped.putIfAbsent(entry.frequency, () => []).add(entry);
+      grouped.putIfAbsent(entry.channelKey, () => []).add(entry);
     }
+
+    final sections = <({String mode, String key, List<ReportEntry> entries})>[
+      for (final mode in const ['repeater', 'simplex'])
+        if (entries.any((entry) => entry.frequency == mode))
+          for (final group in grouped.entries.where(
+            (g) => g.value.first.frequency == mode,
+          ))
+            (mode: mode, key: group.key, entries: group.value)
+        else
+          (mode: mode, key: mode, entries: const <ReportEntry>[]),
+    ];
 
     document.addPage(
       pw.MultiPage(
@@ -112,14 +122,17 @@ class SessionReportPdfRenderer {
           ),
           pw.SizedBox(height: 16),
           pw.Divider(),
-          for (final frequency in const ['repeater', 'simplex'])
+          for (final section in sections)
             ..._frequencySection(
-              frequency,
-              grouped[frequency] ?? const [],
-              frequency == 'simplex'
-                  ? grouped['repeater'] ?? const []
-                  : grouped['simplex'] ?? const [],
-              mapImages[frequency],
+              section.mode,
+              section.entries,
+              entries
+                  .where((entry) => entry.channelKey != section.key)
+                  .toList(),
+              mapImages[section.key] ??
+                  (sections.where((s) => s.mode == section.mode).length == 1
+                      ? mapImages[section.mode]
+                      : null),
             ),
         ],
       ),
@@ -150,13 +163,18 @@ class SessionReportPdfRenderer {
   ) {
     final first = entries.isEmpty ? null : entries.first;
     final repeated = frequency == 'repeater';
-    final qrg = entries.isEmpty
-        ? (repeated
-              ? '145.370 MHz -600 $_repeaterCallsign $_repeaterName'
-              : '146.520 MHz')
-        : repeated
-        ? '${(first!.frequencyMhz ?? 145.37).toStringAsFixed(3)} MHz -600 $_repeaterCallsign $_repeaterName'
-        : '${(first!.frequencyMhz ?? 146.52).toStringAsFixed(3)} MHz';
+    final rx = channelFrequencyMhz(frequency, first?.frequencyMhz);
+    final callsign = channelRepeaterCallsign(
+      frequency,
+      rx,
+      first?.repeaterCallsign,
+    );
+    final tx = channelRepeaterTxMhz(frequency, rx, first?.repeaterTxMhz);
+    final qrg = [
+      ?callsign,
+      if (repeated) 'RX ${formatMhz(rx)} MHz' else '${formatMhz(rx)} MHz',
+      if (tx != null) 'TX ${formatMhz(tx)} MHz',
+    ].join(' · ');
     final sectionName = repeated ? 'Repetidora' : 'Simplex';
 
     return [
@@ -173,9 +191,11 @@ class SessionReportPdfRenderer {
             padding: const pw.EdgeInsets.symmetric(horizontal: 5),
             child: pw.Container(width: 12, height: 1.4, color: PdfColors.black),
           ),
-          pw.Text(
-            qrg,
-            style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
+          pw.Expanded(
+            child: pw.Text(
+              qrg,
+              style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
+            ),
           ),
         ],
       ),

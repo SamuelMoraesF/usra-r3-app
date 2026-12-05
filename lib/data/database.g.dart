@@ -75,6 +75,28 @@ class $LogEntriesTable extends LogEntries
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _repeaterCallsignMeta = const VerificationMeta(
+    'repeaterCallsign',
+  );
+  @override
+  late final GeneratedColumn<String> repeaterCallsign = GeneratedColumn<String>(
+    'repeater_callsign',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _repeaterTxMhzMeta = const VerificationMeta(
+    'repeaterTxMhz',
+  );
+  @override
+  late final GeneratedColumn<double> repeaterTxMhz = GeneratedColumn<double>(
+    'repeater_tx_mhz',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _repeaterGridMeta = const VerificationMeta(
     'repeaterGrid',
   );
@@ -200,6 +222,8 @@ class $LogEntriesTable extends LogEntries
     via,
     frequency,
     frequencyMhz,
+    repeaterCallsign,
+    repeaterTxMhz,
     repeaterGrid,
     energy,
     operatorName,
@@ -253,6 +277,24 @@ class $LogEntriesTable extends LogEntries
         frequencyMhz.isAcceptableOrUnknown(
           data['frequency_mhz']!,
           _frequencyMhzMeta,
+        ),
+      );
+    }
+    if (data.containsKey('repeater_callsign')) {
+      context.handle(
+        _repeaterCallsignMeta,
+        repeaterCallsign.isAcceptableOrUnknown(
+          data['repeater_callsign']!,
+          _repeaterCallsignMeta,
+        ),
+      );
+    }
+    if (data.containsKey('repeater_tx_mhz')) {
+      context.handle(
+        _repeaterTxMhzMeta,
+        repeaterTxMhz.isAcceptableOrUnknown(
+          data['repeater_tx_mhz']!,
+          _repeaterTxMhzMeta,
         ),
       );
     }
@@ -372,6 +414,14 @@ class $LogEntriesTable extends LogEntries
         DriftSqlType.double,
         data['${effectivePrefix}frequency_mhz'],
       ),
+      repeaterCallsign: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}repeater_callsign'],
+      ),
+      repeaterTxMhz: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}repeater_tx_mhz'],
+      ),
       repeaterGrid: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}repeater_grid'],
@@ -447,6 +497,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
   final String via;
   final String frequency;
   final double? frequencyMhz;
+  final String? repeaterCallsign;
+  final double? repeaterTxMhz;
   final String? repeaterGrid;
   final String energy;
   final String operatorName;
@@ -465,6 +517,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
     required this.via,
     required this.frequency,
     this.frequencyMhz,
+    this.repeaterCallsign,
+    this.repeaterTxMhz,
     this.repeaterGrid,
     required this.energy,
     required this.operatorName,
@@ -491,6 +545,12 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
     map['frequency'] = Variable<String>(frequency);
     if (!nullToAbsent || frequencyMhz != null) {
       map['frequency_mhz'] = Variable<double>(frequencyMhz);
+    }
+    if (!nullToAbsent || repeaterCallsign != null) {
+      map['repeater_callsign'] = Variable<String>(repeaterCallsign);
+    }
+    if (!nullToAbsent || repeaterTxMhz != null) {
+      map['repeater_tx_mhz'] = Variable<double>(repeaterTxMhz);
     }
     if (!nullToAbsent || repeaterGrid != null) {
       map['repeater_grid'] = Variable<String>(repeaterGrid);
@@ -526,6 +586,12 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
       frequencyMhz: frequencyMhz == null && nullToAbsent
           ? const Value.absent()
           : Value(frequencyMhz),
+      repeaterCallsign: repeaterCallsign == null && nullToAbsent
+          ? const Value.absent()
+          : Value(repeaterCallsign),
+      repeaterTxMhz: repeaterTxMhz == null && nullToAbsent
+          ? const Value.absent()
+          : Value(repeaterTxMhz),
       repeaterGrid: repeaterGrid == null && nullToAbsent
           ? const Value.absent()
           : Value(repeaterGrid),
@@ -558,6 +624,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
       via: serializer.fromJson<String>(json['via']),
       frequency: serializer.fromJson<String>(json['frequency']),
       frequencyMhz: serializer.fromJson<double?>(json['frequencyMhz']),
+      repeaterCallsign: serializer.fromJson<String?>(json['repeaterCallsign']),
+      repeaterTxMhz: serializer.fromJson<double?>(json['repeaterTxMhz']),
       repeaterGrid: serializer.fromJson<String?>(json['repeaterGrid']),
       energy: serializer.fromJson<String>(json['energy']),
       operatorName: serializer.fromJson<String>(json['operatorName']),
@@ -583,6 +651,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
       'via': serializer.toJson<String>(via),
       'frequency': serializer.toJson<String>(frequency),
       'frequencyMhz': serializer.toJson<double?>(frequencyMhz),
+      'repeaterCallsign': serializer.toJson<String?>(repeaterCallsign),
+      'repeaterTxMhz': serializer.toJson<double?>(repeaterTxMhz),
       'repeaterGrid': serializer.toJson<String?>(repeaterGrid),
       'energy': serializer.toJson<String>(energy),
       'operatorName': serializer.toJson<String>(operatorName),
@@ -604,6 +674,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
     String? via,
     String? frequency,
     Value<double?> frequencyMhz = const Value.absent(),
+    Value<String?> repeaterCallsign = const Value.absent(),
+    Value<double?> repeaterTxMhz = const Value.absent(),
     Value<String?> repeaterGrid = const Value.absent(),
     String? energy,
     String? operatorName,
@@ -622,6 +694,12 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
     via: via ?? this.via,
     frequency: frequency ?? this.frequency,
     frequencyMhz: frequencyMhz.present ? frequencyMhz.value : this.frequencyMhz,
+    repeaterCallsign: repeaterCallsign.present
+        ? repeaterCallsign.value
+        : this.repeaterCallsign,
+    repeaterTxMhz: repeaterTxMhz.present
+        ? repeaterTxMhz.value
+        : this.repeaterTxMhz,
     repeaterGrid: repeaterGrid.present ? repeaterGrid.value : this.repeaterGrid,
     energy: energy ?? this.energy,
     operatorName: operatorName ?? this.operatorName,
@@ -648,6 +726,12 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
       frequencyMhz: data.frequencyMhz.present
           ? data.frequencyMhz.value
           : this.frequencyMhz,
+      repeaterCallsign: data.repeaterCallsign.present
+          ? data.repeaterCallsign.value
+          : this.repeaterCallsign,
+      repeaterTxMhz: data.repeaterTxMhz.present
+          ? data.repeaterTxMhz.value
+          : this.repeaterTxMhz,
       repeaterGrid: data.repeaterGrid.present
           ? data.repeaterGrid.value
           : this.repeaterGrid,
@@ -687,6 +771,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
           ..write('via: $via, ')
           ..write('frequency: $frequency, ')
           ..write('frequencyMhz: $frequencyMhz, ')
+          ..write('repeaterCallsign: $repeaterCallsign, ')
+          ..write('repeaterTxMhz: $repeaterTxMhz, ')
           ..write('repeaterGrid: $repeaterGrid, ')
           ..write('energy: $energy, ')
           ..write('operatorName: $operatorName, ')
@@ -710,6 +796,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
     via,
     frequency,
     frequencyMhz,
+    repeaterCallsign,
+    repeaterTxMhz,
     repeaterGrid,
     energy,
     operatorName,
@@ -732,6 +820,8 @@ class LogEntry extends DataClass implements Insertable<LogEntry> {
           other.via == this.via &&
           other.frequency == this.frequency &&
           other.frequencyMhz == this.frequencyMhz &&
+          other.repeaterCallsign == this.repeaterCallsign &&
+          other.repeaterTxMhz == this.repeaterTxMhz &&
           other.repeaterGrid == this.repeaterGrid &&
           other.energy == this.energy &&
           other.operatorName == this.operatorName &&
@@ -752,6 +842,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
   final Value<String> via;
   final Value<String> frequency;
   final Value<double?> frequencyMhz;
+  final Value<String?> repeaterCallsign;
+  final Value<double?> repeaterTxMhz;
   final Value<String?> repeaterGrid;
   final Value<String> energy;
   final Value<String> operatorName;
@@ -770,6 +862,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
     this.via = const Value.absent(),
     this.frequency = const Value.absent(),
     this.frequencyMhz = const Value.absent(),
+    this.repeaterCallsign = const Value.absent(),
+    this.repeaterTxMhz = const Value.absent(),
     this.repeaterGrid = const Value.absent(),
     this.energy = const Value.absent(),
     this.operatorName = const Value.absent(),
@@ -789,6 +883,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
     this.via = const Value.absent(),
     this.frequency = const Value.absent(),
     this.frequencyMhz = const Value.absent(),
+    this.repeaterCallsign = const Value.absent(),
+    this.repeaterTxMhz = const Value.absent(),
     this.repeaterGrid = const Value.absent(),
     this.energy = const Value.absent(),
     required String operatorName,
@@ -815,6 +911,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
     Expression<String>? via,
     Expression<String>? frequency,
     Expression<double>? frequencyMhz,
+    Expression<String>? repeaterCallsign,
+    Expression<double>? repeaterTxMhz,
     Expression<String>? repeaterGrid,
     Expression<String>? energy,
     Expression<String>? operatorName,
@@ -834,6 +932,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
       if (via != null) 'via': via,
       if (frequency != null) 'frequency': frequency,
       if (frequencyMhz != null) 'frequency_mhz': frequencyMhz,
+      if (repeaterCallsign != null) 'repeater_callsign': repeaterCallsign,
+      if (repeaterTxMhz != null) 'repeater_tx_mhz': repeaterTxMhz,
       if (repeaterGrid != null) 'repeater_grid': repeaterGrid,
       if (energy != null) 'energy': energy,
       if (operatorName != null) 'operator_name': operatorName,
@@ -855,6 +955,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
     Value<String>? via,
     Value<String>? frequency,
     Value<double?>? frequencyMhz,
+    Value<String?>? repeaterCallsign,
+    Value<double?>? repeaterTxMhz,
     Value<String?>? repeaterGrid,
     Value<String>? energy,
     Value<String>? operatorName,
@@ -874,6 +976,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
       via: via ?? this.via,
       frequency: frequency ?? this.frequency,
       frequencyMhz: frequencyMhz ?? this.frequencyMhz,
+      repeaterCallsign: repeaterCallsign ?? this.repeaterCallsign,
+      repeaterTxMhz: repeaterTxMhz ?? this.repeaterTxMhz,
       repeaterGrid: repeaterGrid ?? this.repeaterGrid,
       energy: energy ?? this.energy,
       operatorName: operatorName ?? this.operatorName,
@@ -910,6 +1014,12 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
     }
     if (frequencyMhz.present) {
       map['frequency_mhz'] = Variable<double>(frequencyMhz.value);
+    }
+    if (repeaterCallsign.present) {
+      map['repeater_callsign'] = Variable<String>(repeaterCallsign.value);
+    }
+    if (repeaterTxMhz.present) {
+      map['repeater_tx_mhz'] = Variable<double>(repeaterTxMhz.value);
     }
     if (repeaterGrid.present) {
       map['repeater_grid'] = Variable<String>(repeaterGrid.value);
@@ -962,6 +1072,8 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
           ..write('via: $via, ')
           ..write('frequency: $frequency, ')
           ..write('frequencyMhz: $frequencyMhz, ')
+          ..write('repeaterCallsign: $repeaterCallsign, ')
+          ..write('repeaterTxMhz: $repeaterTxMhz, ')
           ..write('repeaterGrid: $repeaterGrid, ')
           ..write('energy: $energy, ')
           ..write('operatorName: $operatorName, ')
@@ -978,15 +1090,408 @@ class LogEntriesCompanion extends UpdateCompanion<LogEntry> {
   }
 }
 
+class $RepeatersTable extends Repeaters
+    with TableInfo<$RepeatersTable, Repeater> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RepeatersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _callsignMeta = const VerificationMeta(
+    'callsign',
+  );
+  @override
+  late final GeneratedColumn<String> callsign = GeneratedColumn<String>(
+    'callsign',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rxMhzMeta = const VerificationMeta('rxMhz');
+  @override
+  late final GeneratedColumn<double> rxMhz = GeneratedColumn<double>(
+    'rx_mhz',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _txMhzMeta = const VerificationMeta('txMhz');
+  @override
+  late final GeneratedColumn<double> txMhz = GeneratedColumn<double>(
+    'tx_mhz',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _gridMeta = const VerificationMeta('grid');
+  @override
+  late final GeneratedColumn<String> grid = GeneratedColumn<String>(
+    'grid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _systemMeta = const VerificationMeta('system');
+  @override
+  late final GeneratedColumn<bool> system = GeneratedColumn<bool>(
+    'system',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("system" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    callsign,
+    rxMhz,
+    txMhz,
+    grid,
+    system,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'repeaters';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Repeater> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('callsign')) {
+      context.handle(
+        _callsignMeta,
+        callsign.isAcceptableOrUnknown(data['callsign']!, _callsignMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_callsignMeta);
+    }
+    if (data.containsKey('rx_mhz')) {
+      context.handle(
+        _rxMhzMeta,
+        rxMhz.isAcceptableOrUnknown(data['rx_mhz']!, _rxMhzMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rxMhzMeta);
+    }
+    if (data.containsKey('tx_mhz')) {
+      context.handle(
+        _txMhzMeta,
+        txMhz.isAcceptableOrUnknown(data['tx_mhz']!, _txMhzMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_txMhzMeta);
+    }
+    if (data.containsKey('grid')) {
+      context.handle(
+        _gridMeta,
+        grid.isAcceptableOrUnknown(data['grid']!, _gridMeta),
+      );
+    }
+    if (data.containsKey('system')) {
+      context.handle(
+        _systemMeta,
+        system.isAcceptableOrUnknown(data['system']!, _systemMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Repeater map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Repeater(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      callsign: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}callsign'],
+      )!,
+      rxMhz: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}rx_mhz'],
+      )!,
+      txMhz: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}tx_mhz'],
+      )!,
+      grid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}grid'],
+      ),
+      system: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}system'],
+      )!,
+    );
+  }
+
+  @override
+  $RepeatersTable createAlias(String alias) {
+    return $RepeatersTable(attachedDatabase, alias);
+  }
+}
+
+class Repeater extends DataClass implements Insertable<Repeater> {
+  final int id;
+  final String callsign;
+  final double rxMhz;
+  final double txMhz;
+  final String? grid;
+  final bool system;
+  const Repeater({
+    required this.id,
+    required this.callsign,
+    required this.rxMhz,
+    required this.txMhz,
+    this.grid,
+    required this.system,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['callsign'] = Variable<String>(callsign);
+    map['rx_mhz'] = Variable<double>(rxMhz);
+    map['tx_mhz'] = Variable<double>(txMhz);
+    if (!nullToAbsent || grid != null) {
+      map['grid'] = Variable<String>(grid);
+    }
+    map['system'] = Variable<bool>(system);
+    return map;
+  }
+
+  RepeatersCompanion toCompanion(bool nullToAbsent) {
+    return RepeatersCompanion(
+      id: Value(id),
+      callsign: Value(callsign),
+      rxMhz: Value(rxMhz),
+      txMhz: Value(txMhz),
+      grid: grid == null && nullToAbsent ? const Value.absent() : Value(grid),
+      system: Value(system),
+    );
+  }
+
+  factory Repeater.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Repeater(
+      id: serializer.fromJson<int>(json['id']),
+      callsign: serializer.fromJson<String>(json['callsign']),
+      rxMhz: serializer.fromJson<double>(json['rxMhz']),
+      txMhz: serializer.fromJson<double>(json['txMhz']),
+      grid: serializer.fromJson<String?>(json['grid']),
+      system: serializer.fromJson<bool>(json['system']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'callsign': serializer.toJson<String>(callsign),
+      'rxMhz': serializer.toJson<double>(rxMhz),
+      'txMhz': serializer.toJson<double>(txMhz),
+      'grid': serializer.toJson<String?>(grid),
+      'system': serializer.toJson<bool>(system),
+    };
+  }
+
+  Repeater copyWith({
+    int? id,
+    String? callsign,
+    double? rxMhz,
+    double? txMhz,
+    Value<String?> grid = const Value.absent(),
+    bool? system,
+  }) => Repeater(
+    id: id ?? this.id,
+    callsign: callsign ?? this.callsign,
+    rxMhz: rxMhz ?? this.rxMhz,
+    txMhz: txMhz ?? this.txMhz,
+    grid: grid.present ? grid.value : this.grid,
+    system: system ?? this.system,
+  );
+  Repeater copyWithCompanion(RepeatersCompanion data) {
+    return Repeater(
+      id: data.id.present ? data.id.value : this.id,
+      callsign: data.callsign.present ? data.callsign.value : this.callsign,
+      rxMhz: data.rxMhz.present ? data.rxMhz.value : this.rxMhz,
+      txMhz: data.txMhz.present ? data.txMhz.value : this.txMhz,
+      grid: data.grid.present ? data.grid.value : this.grid,
+      system: data.system.present ? data.system.value : this.system,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Repeater(')
+          ..write('id: $id, ')
+          ..write('callsign: $callsign, ')
+          ..write('rxMhz: $rxMhz, ')
+          ..write('txMhz: $txMhz, ')
+          ..write('grid: $grid, ')
+          ..write('system: $system')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, callsign, rxMhz, txMhz, grid, system);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Repeater &&
+          other.id == this.id &&
+          other.callsign == this.callsign &&
+          other.rxMhz == this.rxMhz &&
+          other.txMhz == this.txMhz &&
+          other.grid == this.grid &&
+          other.system == this.system);
+}
+
+class RepeatersCompanion extends UpdateCompanion<Repeater> {
+  final Value<int> id;
+  final Value<String> callsign;
+  final Value<double> rxMhz;
+  final Value<double> txMhz;
+  final Value<String?> grid;
+  final Value<bool> system;
+  const RepeatersCompanion({
+    this.id = const Value.absent(),
+    this.callsign = const Value.absent(),
+    this.rxMhz = const Value.absent(),
+    this.txMhz = const Value.absent(),
+    this.grid = const Value.absent(),
+    this.system = const Value.absent(),
+  });
+  RepeatersCompanion.insert({
+    this.id = const Value.absent(),
+    required String callsign,
+    required double rxMhz,
+    required double txMhz,
+    this.grid = const Value.absent(),
+    this.system = const Value.absent(),
+  }) : callsign = Value(callsign),
+       rxMhz = Value(rxMhz),
+       txMhz = Value(txMhz);
+  static Insertable<Repeater> custom({
+    Expression<int>? id,
+    Expression<String>? callsign,
+    Expression<double>? rxMhz,
+    Expression<double>? txMhz,
+    Expression<String>? grid,
+    Expression<bool>? system,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (callsign != null) 'callsign': callsign,
+      if (rxMhz != null) 'rx_mhz': rxMhz,
+      if (txMhz != null) 'tx_mhz': txMhz,
+      if (grid != null) 'grid': grid,
+      if (system != null) 'system': system,
+    });
+  }
+
+  RepeatersCompanion copyWith({
+    Value<int>? id,
+    Value<String>? callsign,
+    Value<double>? rxMhz,
+    Value<double>? txMhz,
+    Value<String?>? grid,
+    Value<bool>? system,
+  }) {
+    return RepeatersCompanion(
+      id: id ?? this.id,
+      callsign: callsign ?? this.callsign,
+      rxMhz: rxMhz ?? this.rxMhz,
+      txMhz: txMhz ?? this.txMhz,
+      grid: grid ?? this.grid,
+      system: system ?? this.system,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (callsign.present) {
+      map['callsign'] = Variable<String>(callsign.value);
+    }
+    if (rxMhz.present) {
+      map['rx_mhz'] = Variable<double>(rxMhz.value);
+    }
+    if (txMhz.present) {
+      map['tx_mhz'] = Variable<double>(txMhz.value);
+    }
+    if (grid.present) {
+      map['grid'] = Variable<String>(grid.value);
+    }
+    if (system.present) {
+      map['system'] = Variable<bool>(system.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RepeatersCompanion(')
+          ..write('id: $id, ')
+          ..write('callsign: $callsign, ')
+          ..write('rxMhz: $rxMhz, ')
+          ..write('txMhz: $txMhz, ')
+          ..write('grid: $grid, ')
+          ..write('system: $system')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$UsraDatabase extends GeneratedDatabase {
   _$UsraDatabase(QueryExecutor e) : super(e);
   $UsraDatabaseManager get managers => $UsraDatabaseManager(this);
   late final $LogEntriesTable logEntries = $LogEntriesTable(this);
+  late final $RepeatersTable repeaters = $RepeatersTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [logEntries];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [logEntries, repeaters];
 }
 
 typedef $$LogEntriesTableCreateCompanionBuilder =
@@ -997,6 +1502,8 @@ typedef $$LogEntriesTableCreateCompanionBuilder =
       Value<String> via,
       Value<String> frequency,
       Value<double?> frequencyMhz,
+      Value<String?> repeaterCallsign,
+      Value<double?> repeaterTxMhz,
       Value<String?> repeaterGrid,
       Value<String> energy,
       required String operatorName,
@@ -1017,6 +1524,8 @@ typedef $$LogEntriesTableUpdateCompanionBuilder =
       Value<String> via,
       Value<String> frequency,
       Value<double?> frequencyMhz,
+      Value<String?> repeaterCallsign,
+      Value<double?> repeaterTxMhz,
       Value<String?> repeaterGrid,
       Value<String> energy,
       Value<String> operatorName,
@@ -1067,6 +1576,16 @@ class $$LogEntriesTableFilterComposer
 
   ColumnFilters<double> get frequencyMhz => $composableBuilder(
     column: $table.frequencyMhz,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get repeaterCallsign => $composableBuilder(
+    column: $table.repeaterCallsign,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get repeaterTxMhz => $composableBuilder(
+    column: $table.repeaterTxMhz,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1167,6 +1686,16 @@ class $$LogEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get repeaterCallsign => $composableBuilder(
+    column: $table.repeaterCallsign,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get repeaterTxMhz => $composableBuilder(
+    column: $table.repeaterTxMhz,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get repeaterGrid => $composableBuilder(
     column: $table.repeaterGrid,
     builder: (column) => ColumnOrderings(column),
@@ -1249,6 +1778,16 @@ class $$LogEntriesTableAnnotationComposer
 
   GeneratedColumn<double> get frequencyMhz => $composableBuilder(
     column: $table.frequencyMhz,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get repeaterCallsign => $composableBuilder(
+    column: $table.repeaterCallsign,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get repeaterTxMhz => $composableBuilder(
+    column: $table.repeaterTxMhz,
     builder: (column) => column,
   );
 
@@ -1341,6 +1880,8 @@ class $$LogEntriesTableTableManager
                 Value<String> via = const Value.absent(),
                 Value<String> frequency = const Value.absent(),
                 Value<double?> frequencyMhz = const Value.absent(),
+                Value<String?> repeaterCallsign = const Value.absent(),
+                Value<double?> repeaterTxMhz = const Value.absent(),
                 Value<String?> repeaterGrid = const Value.absent(),
                 Value<String> energy = const Value.absent(),
                 Value<String> operatorName = const Value.absent(),
@@ -1359,6 +1900,8 @@ class $$LogEntriesTableTableManager
                 via: via,
                 frequency: frequency,
                 frequencyMhz: frequencyMhz,
+                repeaterCallsign: repeaterCallsign,
+                repeaterTxMhz: repeaterTxMhz,
                 repeaterGrid: repeaterGrid,
                 energy: energy,
                 operatorName: operatorName,
@@ -1379,6 +1922,8 @@ class $$LogEntriesTableTableManager
                 Value<String> via = const Value.absent(),
                 Value<String> frequency = const Value.absent(),
                 Value<double?> frequencyMhz = const Value.absent(),
+                Value<String?> repeaterCallsign = const Value.absent(),
+                Value<double?> repeaterTxMhz = const Value.absent(),
                 Value<String?> repeaterGrid = const Value.absent(),
                 Value<String> energy = const Value.absent(),
                 required String operatorName,
@@ -1397,6 +1942,8 @@ class $$LogEntriesTableTableManager
                 via: via,
                 frequency: frequency,
                 frequencyMhz: frequencyMhz,
+                repeaterCallsign: repeaterCallsign,
+                repeaterTxMhz: repeaterTxMhz,
                 repeaterGrid: repeaterGrid,
                 energy: energy,
                 operatorName: operatorName,
@@ -1440,10 +1987,228 @@ typedef $$LogEntriesTableProcessedTableManager =
       LogEntry,
       PrefetchHooks Function()
     >;
+typedef $$RepeatersTableCreateCompanionBuilder =
+    RepeatersCompanion Function({
+      Value<int> id,
+      required String callsign,
+      required double rxMhz,
+      required double txMhz,
+      Value<String?> grid,
+      Value<bool> system,
+    });
+typedef $$RepeatersTableUpdateCompanionBuilder =
+    RepeatersCompanion Function({
+      Value<int> id,
+      Value<String> callsign,
+      Value<double> rxMhz,
+      Value<double> txMhz,
+      Value<String?> grid,
+      Value<bool> system,
+    });
+
+class $$RepeatersTableFilterComposer
+    extends Composer<_$UsraDatabase, $RepeatersTable> {
+  $$RepeatersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get callsign => $composableBuilder(
+    column: $table.callsign,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get rxMhz => $composableBuilder(
+    column: $table.rxMhz,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get txMhz => $composableBuilder(
+    column: $table.txMhz,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get grid => $composableBuilder(
+    column: $table.grid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get system => $composableBuilder(
+    column: $table.system,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RepeatersTableOrderingComposer
+    extends Composer<_$UsraDatabase, $RepeatersTable> {
+  $$RepeatersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get callsign => $composableBuilder(
+    column: $table.callsign,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get rxMhz => $composableBuilder(
+    column: $table.rxMhz,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get txMhz => $composableBuilder(
+    column: $table.txMhz,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get grid => $composableBuilder(
+    column: $table.grid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get system => $composableBuilder(
+    column: $table.system,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RepeatersTableAnnotationComposer
+    extends Composer<_$UsraDatabase, $RepeatersTable> {
+  $$RepeatersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get callsign =>
+      $composableBuilder(column: $table.callsign, builder: (column) => column);
+
+  GeneratedColumn<double> get rxMhz =>
+      $composableBuilder(column: $table.rxMhz, builder: (column) => column);
+
+  GeneratedColumn<double> get txMhz =>
+      $composableBuilder(column: $table.txMhz, builder: (column) => column);
+
+  GeneratedColumn<String> get grid =>
+      $composableBuilder(column: $table.grid, builder: (column) => column);
+
+  GeneratedColumn<bool> get system =>
+      $composableBuilder(column: $table.system, builder: (column) => column);
+}
+
+class $$RepeatersTableTableManager
+    extends
+        RootTableManager<
+          _$UsraDatabase,
+          $RepeatersTable,
+          Repeater,
+          $$RepeatersTableFilterComposer,
+          $$RepeatersTableOrderingComposer,
+          $$RepeatersTableAnnotationComposer,
+          $$RepeatersTableCreateCompanionBuilder,
+          $$RepeatersTableUpdateCompanionBuilder,
+          (Repeater, BaseReferences<_$UsraDatabase, $RepeatersTable, Repeater>),
+          Repeater,
+          PrefetchHooks Function()
+        > {
+  $$RepeatersTableTableManager(_$UsraDatabase db, $RepeatersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RepeatersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RepeatersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RepeatersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> callsign = const Value.absent(),
+                Value<double> rxMhz = const Value.absent(),
+                Value<double> txMhz = const Value.absent(),
+                Value<String?> grid = const Value.absent(),
+                Value<bool> system = const Value.absent(),
+              }) => RepeatersCompanion(
+                id: id,
+                callsign: callsign,
+                rxMhz: rxMhz,
+                txMhz: txMhz,
+                grid: grid,
+                system: system,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String callsign,
+                required double rxMhz,
+                required double txMhz,
+                Value<String?> grid = const Value.absent(),
+                Value<bool> system = const Value.absent(),
+              }) => RepeatersCompanion.insert(
+                id: id,
+                callsign: callsign,
+                rxMhz: rxMhz,
+                txMhz: txMhz,
+                grid: grid,
+                system: system,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RepeatersTable, Repeater>(table),
+                  BaseReferences<_$UsraDatabase, $RepeatersTable, Repeater>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RepeatersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$UsraDatabase,
+      $RepeatersTable,
+      Repeater,
+      $$RepeatersTableFilterComposer,
+      $$RepeatersTableOrderingComposer,
+      $$RepeatersTableAnnotationComposer,
+      $$RepeatersTableCreateCompanionBuilder,
+      $$RepeatersTableUpdateCompanionBuilder,
+      (Repeater, BaseReferences<_$UsraDatabase, $RepeatersTable, Repeater>),
+      Repeater,
+      PrefetchHooks Function()
+    >;
 
 class $UsraDatabaseManager {
   final _$UsraDatabase _db;
   $UsraDatabaseManager(this._db);
   $$LogEntriesTableTableManager get logEntries =>
       $$LogEntriesTableTableManager(_db, _db.logEntries);
+  $$RepeatersTableTableManager get repeaters =>
+      $$RepeatersTableTableManager(_db, _db.repeaters);
 }

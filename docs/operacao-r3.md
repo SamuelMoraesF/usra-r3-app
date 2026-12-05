@@ -25,7 +25,8 @@ transmissões.
 ## Relação entre o roteiro e a tela
 
 - **Abertura:** use `Fazer abertura da rede` quando o NCS abrir o exercício.
-  Isso cria o identificador temporal da sessão.
+  Isso cria o identificador temporal da sessão. Em `Repetidora`, selecione
+  a repetidora do segmento atual. É possível mudar de canal durante a sessão.
 - **Check-in:** registre o indicativo, nome, localização/grid, potência, tipo
   de estação e energia. Se houver mensagem, marque `Com tráfego` e escreva
   somente o que foi copiado.
@@ -46,11 +47,19 @@ presença considera o contato mais recente de cada estação, frequência e
 indicativo. Por padrão, ele expira após 3 horas e avisa nos 30 minutos finais;
 esses limites são configuráveis.
 
+A frequência de RX identifica o canal de repetidora no log. Potência sugerida
+e presença consideram o canal selecionado. Cada contato guarda a frequência,
+o indicativo e os demais dados da repetidora usados no registro, mesmo se o
+cadastro mudar. O histórico continua acessível pela aba Repetidora e o PDF
+separa os canais registrados na sessão.
+
 Repetidora e simplex são agrupados separadamente. Linhas de contato só são
 desenhadas quando há grids válidos; em repetidora usam a posição registrada da
 repetidora e, em simplex, usam `Via` quando a estação intermediária foi
 localizada. Um relay não inferido aparece como rota incompleta, nunca como uma
-posição inventada.
+posição inventada. A PY3SMU pode ser usada no log enquanto o grid do local de
+instalação está a confirmar. O mapa pode mostrar as estações com grid conhecido
+nesse canal.
 
 ## Radiogramas
 

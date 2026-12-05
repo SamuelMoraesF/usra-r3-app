@@ -1,11 +1,21 @@
 import 'dart:typed_data';
 
+import 'radio_channel.dart';
+
 /// Pure Dart snapshot: no database or Flutter dependencies in the worker.
 class ReportEntry {
   ReportEntry(this.values);
   final Map<String, dynamic> values;
   DateTime get createdAt => DateTime.parse(values['createdAt'] as String);
   double? get frequencyMhz => (values['frequencyMhz'] as num?)?.toDouble();
+  String? get repeaterCallsign => values['repeaterCallsign'] as String?;
+  double? get repeaterTxMhz => (values['repeaterTxMhz'] as num?)?.toDouble();
+  String get channelKey => reportChannelKey(
+    frequency,
+    frequencyMhz,
+    repeaterCallsign,
+    repeaterTxMhz,
+  );
   double get powerWatts => (values['powerWatts'] as num).toDouble();
   String get callsign => values['callsign'] as String;
   String get frequency => values['frequency'] as String;
@@ -40,6 +50,7 @@ class SessionReportRequest {
     'control': control,
     'opening': opening,
     'closing': closing,
+    'mapKeys': mapImages.keys.toList(),
   };
 
   factory SessionReportRequest.fromMetadata(

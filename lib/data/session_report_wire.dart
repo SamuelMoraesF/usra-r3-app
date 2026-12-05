@@ -15,14 +15,18 @@ JSObject encodeReport(SessionReportRequest request) =>
 
 SessionReportRequest decodeReport(JSObject data) {
   final maps = data.getProperty<JSObject>('maps'.toJS);
+  final metadata =
+      jsonDecode(data.getProperty<JSString>('metadata'.toJS).toDart)
+          as Map<String, dynamic>;
   return SessionReportRequest.fromMetadata(
-    jsonDecode(data.getProperty<JSString>('metadata'.toJS).toDart)
-        as Map<String, dynamic>,
+    metadata,
     data.getProperty<JSUint8Array>('logo'.toJS).toDart,
     {
-      for (final mode in ['simplex', 'repeater'])
-        if (maps.getProperty<JSUint8Array?>(mode.toJS) case final bytes?)
-          mode: bytes.toDart,
+      for (final key
+          in (metadata['mapKeys'] as List?)?.cast<String>() ??
+              const ['simplex', 'repeater'])
+        if (maps.getProperty<JSUint8Array?>(key.toJS) case final bytes?)
+          key: bytes.toDart,
     },
   );
 }
