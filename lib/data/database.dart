@@ -83,7 +83,7 @@ class UsraDatabase extends _$UsraDatabase {
   UsraDatabase.test(super.e);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -155,6 +155,16 @@ class UsraDatabase extends _$UsraDatabase {
         await m.createTable(repeaters);
         await _seedRepeaters();
       }
+      if (from == 12) {
+        await (update(repeaters)..where(
+              (r) =>
+                  r.system &
+                  r.callsign.equals(uhfRepeaterCallsign) &
+                  r.rxMhz.equals(uhfRepeaterRxMhz) &
+                  r.grid.isNull(),
+            ))
+            .write(const RepeatersCompanion(grid: Value(uhfRepeaterGrid)));
+      }
     },
   );
 
@@ -171,6 +181,7 @@ class UsraDatabase extends _$UsraDatabase {
         callsign: uhfRepeaterCallsign,
         rxMhz: uhfRepeaterRxMhz,
         txMhz: uhfRepeaterTxMhz,
+        grid: const Value(uhfRepeaterGrid),
         system: const Value(true),
       ),
     ]);

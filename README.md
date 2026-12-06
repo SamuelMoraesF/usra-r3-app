@@ -37,7 +37,7 @@ adicione, edite ou remova suas próprias repetidoras. O cadastro é local.
 | Indicativo | RX (MHz) | TX (MHz) | Grid |
 | --- | ---: | ---: | --- |
 | PY3SMA | 145,370 | 144,770 | GG30BG78WC |
-| PY3SMU | 439,775 | 434,775 | A confirmar |
+| PY3SMU | 439,775 | 434,775 | GG30CH35GK |
 
 Em **Repetidora**, selecione o indicativo e a frequência de RX do canal
 confirmado pelo NCS. O valor padrão em **Simplex** continua em 146,520 MHz.

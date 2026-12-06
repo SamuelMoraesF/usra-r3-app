@@ -3,6 +3,7 @@ const defaultRepeaterRxMhz = 145.370;
 const defaultRepeaterTxMhz = 144.770;
 const defaultRepeaterGrid = 'GG30BG78WC';
 const defaultSimplexMhz = 146.520;
+const uhfRepeaterGrid = 'GG30CH35GK';
 const uhfRepeaterCallsign = 'PY3SMU';
 const uhfRepeaterRxMhz = 439.775;
 const uhfRepeaterTxMhz = 434.775;

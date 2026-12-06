@@ -37,7 +37,7 @@ void main() {
         ('PY3SMU', 439.775, 434.775, true),
       ]);
       expect(defaults.first.grid, defaultRepeaterGrid);
-      expect(defaults.last.grid, isNull);
+      expect(defaults.last.grid, 'GG30CH35GK');
       await database.migrateRepeaterGrid('gg30aa');
       expect((await database.watchRepeaters().first).first.grid, 'GG30AA');
       for (final repeater in defaults) {
@@ -345,6 +345,44 @@ void main() {
         'PY3SMA',
         'PY3SMU',
       ]);
+    },
+  );
+
+  test(
+    'version 12 migration fills the system UHF grid without changing logs',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'usra_grid_migration',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/logbook.sqlite');
+      await database.close();
+      final previous = UsraDatabase.test(NativeDatabase(file));
+      try {
+        await previous.saveLog(
+          callsign: 'PY3AA',
+          frequencyMhz: 439.775,
+          repeaterCallsign: 'PY3SMU',
+          repeaterTxMhz: 434.775,
+          operatorName: 'Operador',
+          location: 'GG30CH',
+          operatorGrid: 'GG30DH',
+          powerWatts: 5,
+          stationType: 'P',
+          traffic: 'S',
+        );
+        await previous.customStatement(
+          "UPDATE repeaters SET grid = NULL WHERE callsign = 'PY3SMU'",
+        );
+        await previous.customStatement('PRAGMA user_version = 12');
+      } finally {
+        await previous.close();
+      }
+
+      database = UsraDatabase.test(NativeDatabase(file));
+      final repeaters = await database.watchRepeaters().first;
+      expect(repeaters.last.grid, 'GG30CH35GK');
+      expect((await database.allLogs()).single.repeaterGrid, isNull);
     },
   );
 

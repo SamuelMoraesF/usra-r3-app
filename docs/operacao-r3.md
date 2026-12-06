@@ -57,9 +57,7 @@ Repetidora e simplex são agrupados separadamente. Linhas de contato só são
 desenhadas quando há grids válidos; em repetidora usam a posição registrada da
 repetidora e, em simplex, usam `Via` quando a estação intermediária foi
 localizada. Um relay não inferido aparece como rota incompleta, nunca como uma
-posição inventada. A PY3SMU pode ser usada no log enquanto o grid do local de
-instalação está a confirmar. O mapa pode mostrar as estações com grid conhecido
-nesse canal.
+posição inventada.
 
 ## Radiogramas
 

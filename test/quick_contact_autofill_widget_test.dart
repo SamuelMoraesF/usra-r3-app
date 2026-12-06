@@ -100,7 +100,7 @@ void main() {
     expect(saved.frequencyMhz, 439.775);
     expect(saved.repeaterCallsign, 'PY3SMU');
     expect(saved.repeaterTxMhz, 434.775);
-    expect(saved.repeaterGrid, isNull);
+    expect(saved.repeaterGrid, 'GG30CH35GK');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     debugDefaultTargetPlatformOverride = null;
